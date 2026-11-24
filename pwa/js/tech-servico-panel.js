@@ -18,6 +18,7 @@ import { getServico } from './servicos-db.js';
 import {
   canRemoveServicoReport,
   getAvailableServiceTypesForServico,
+  getReportsByServicoAndType,
   getReportsForServico,
   isServicoReportTechnicianComplete,
   resolveJobContextForReport,
@@ -131,6 +132,45 @@ function buildReportRow(servico, report, servicoReports) {
   `;
 }
 
+/** Prefere o rascunho em curso com mais conteúdo (evita abrir/criar vazio por cima do preenchido). */
+function pickInProgressDraftForType(servicoId, serviceType) {
+  const drafts = getReportsByServicoAndType(servicoId, serviceType).filter(
+    (r) => r.status === 'draft' && !isServicoReportTechnicianComplete(r),
+  );
+  if (!drafts.length) return null;
+
+  const score = (report) => {
+    const values = report?.data?.values || {};
+    const batteries = Array.isArray(values.identificacao_baterias)
+      ? values.identificacao_baterias.length
+      : 0;
+    const machines = Array.isArray(values.maquinas) ? values.maquinas.length : 0;
+    const filled = Object.values(values).filter((v) => {
+      if (v == null) return false;
+      if (typeof v === 'string') return v.trim() !== '';
+      if (Array.isArray(v)) return v.length > 0;
+      return true;
+    }).length;
+    const updated = Date.parse(String(report.submittedAt || '')) || 0;
+    return batteries * 1000 + machines * 1000 + filled * 10 + updated / 1e12;
+  };
+
+  return [...drafts].sort((a, b) => score(b) - score(a))[0] || null;
+}
+
+async function openOrCreateServicoReport(servicoId, serviceType) {
+  const inProgress = pickInProgressDraftForType(servicoId, serviceType);
+  if (inProgress?.id) {
+    showToast('A continuar o relatório em curso (não cria duplicado).', 'info', 4500);
+    await openServicoReportFormLazy(servicoId, {
+      serviceType,
+      reportId: inProgress.id,
+    });
+    return;
+  }
+  await openServicoReportFormLazy(servicoId, { serviceType, createNew: true });
+}
+
 function openAddReportPicker(servicoId, _overlay) {
   const available = getAvailableServiceTypesForServico(servicoId, SERVICE_TYPES);
   if (!available.length) {
@@ -139,18 +179,22 @@ function openAddReportPicker(servicoId, _overlay) {
   }
 
   const options = available
-    .map(
-      (t) =>
-        `<button type="button" class="tech-servico-type-pick" data-service-type="${escapeHtml(t.id)}">
+    .map((t) => {
+      const inProgress = pickInProgressDraftForType(servicoId, t.id);
+      const hint = inProgress
+        ? '<span class="tech-servico-type-pick__hint">Em curso — continuar</span>'
+        : '';
+      return `<button type="button" class="tech-servico-type-pick" data-service-type="${escapeHtml(t.id)}">
           ${msIconHtml(t.icon, 'tech-servico-type-pick__icon')}
           <span class="tech-servico-type-pick__label">${escapeHtml(t.label)}</span>
-        </button>`,
-    )
+          ${hint}
+        </button>`;
+    })
     .join('');
 
   const picker = openModal(
     'Adicionar relatório',
-    `<p class="text-muted tech-servico-type-pick-intro">Escolha o tipo de relatório para esta visita:</p>
+    `<p class="text-muted tech-servico-type-pick-intro">Escolha o tipo. Se já houver um em curso, a app continua esse em vez de criar outro vazio.</p>
      <div class="tech-servico-type-pick-list" role="listbox" aria-label="Tipos de relatório">${options}</div>`,
     '<button type="button" class="btn-ghost" id="cancel-add-report">Cancelar</button>',
   );
@@ -162,7 +206,7 @@ function openAddReportPicker(servicoId, _overlay) {
       closeModal();
       closeModal();
       try {
-        await openServicoReportFormLazy(servicoId, { serviceType, createNew: true });
+        await openOrCreateServicoReport(servicoId, serviceType);
       } catch (err) {
         console.error('[Tech] Novo relatório:', err);
         showToast('Não foi possível abrir o formulário.', 'error');

@@ -5078,6 +5078,18 @@ body.tech-dashboard-page .form-overlay .signature-canvas-wrap, body.tech-dashboa
   flex: 1;
   line-height: 1.35;
 }
+.tech-servico-type-pick__hint {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 0.2rem 0.5rem;
+  border-radius: 999px;
+  background: rgba(37, 99, 235, 0.12);
+  color: #1d4ed8;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
 .tech-servico-report-row {
   display: flex;
   align-items: flex-start;
