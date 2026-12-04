@@ -9488,6 +9488,23 @@ body.tech-dashboard-page .form-overlay .form-panel-body {
     z-index: 6;
     flex-shrink: 0;
   }
+
+  /* Enquanto escreve (teclado aberto): esconder footer para ver o campo. */
+  body.tech-dashboard-page .form-overlay:has(.form-panel-body :is(input, textarea, select):focus) .form-panel-footer,
+  body.tech-dashboard-page .form-overlay:has(.form-panel-body :is(input, textarea, select):focus) .form-panel-footer--sticky {
+    display: none;
+  }
+  body.tech-dashboard-page .form-overlay:has(.form-panel-body :is(input, textarea, select):focus) .form-panel-body {
+    padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Lista de equipamentos compacta — não tapa o ecrã. */
+  body.tech-dashboard-page .form-overlay .equipamento-combobox-list.client-combobox-list {
+    max-height: min(28vh, 9rem);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    z-index: 4;
+  }
 }
 
 @media (max-width: 479px) {

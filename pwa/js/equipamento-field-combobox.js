@@ -104,6 +104,15 @@ function debounce(fn, ms) {
   };
 }
 
+/** Só telemóvel — evita custo/layout no tablet/desktop. */
+function isPhoneViewport() {
+  try {
+    return typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches;
+  } catch {
+    return false;
+  }
+}
+
 function renderOptions(items, activeIndex, query, fieldId) {
   if (!norm(query)) {
     return '<li class="client-combobox-hint">Escreva para ver equipamentos guardados</li>';
@@ -270,11 +279,20 @@ export function bindEquipamentoFieldComboboxes(overlay, equipamentos = [], servi
 
     const debouncedSearch = debounce((query) => {
       runSearch(query);
+      /* No telemóvel não abrir a dica vazia — tapa o campo e o teclado. */
+      if (isPhoneViewport() && !norm(query)) {
+        closeList();
+        return;
+      }
       openList();
     }, INPUT_DEBOUNCE_MS);
 
     input.addEventListener('focus', () => {
       runSearch(input.value);
+      if (isPhoneViewport() && !norm(input.value)) {
+        closeList();
+        return;
+      }
       openList();
     });
 
