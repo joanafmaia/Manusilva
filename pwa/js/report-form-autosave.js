@@ -8,9 +8,21 @@ import { isReportLocallyDeleted } from './report-deleted-local.js';
 import { scheduleIdle, yieldToPaint } from './ui-yield.js';
 import { createServicoReportId } from './servicos-panel-utils.js';
 
-const DEBOUNCE_MS = 2600;
+const DEBOUNCE_MS_DESKTOP = 2600;
+const DEBOUNCE_MS_PHONE = 4200;
 const PHOTO_WAIT_POLL_MS = 50;
 const SAVED_INDICATOR_MS = 12000;
+
+function autosaveDebounceMs() {
+  try {
+    if (typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches) {
+      return DEBOUNCE_MS_PHONE;
+    }
+  } catch {
+    /* ignore */
+  }
+  return DEBOUNCE_MS_DESKTOP;
+}
 
 function formatAutosaveTime(date = new Date()) {
   return date.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
@@ -201,7 +213,7 @@ export function initReportFormAutosave({ overlay, job, existingReport, buildRepo
     }
     debounceTimer = setTimeout(() => {
       scheduleIdle(persist, 1800);
-    }, DEBOUNCE_MS);
+    }, autosaveDebounceMs());
   };
 
   const shouldIgnoreActivityTarget = (target) => {
@@ -222,6 +234,9 @@ export function initReportFormAutosave({ overlay, job, existingReport, buildRepo
     const t = e.target;
     if (shouldIgnoreActivityTarget(t)) return;
 
+    /* No telemóvel, não gravar a cada tecla em textarea — só no change/blur. */
+    if (e.type === 'input' && t instanceof HTMLTextAreaElement) return;
+
     if (
       t instanceof HTMLElement &&
       t.closest(
@@ -233,6 +248,13 @@ export function initReportFormAutosave({ overlay, job, existingReport, buildRepo
     }
 
     scheduleSave();
+  };
+
+  const onTextareaBlur = (e) => {
+    if (destroyed) return;
+    if (!(e.target instanceof HTMLTextAreaElement)) return;
+    if (!overlay.contains(e.target)) return;
+    scheduleSave(true);
   };
 
   const onBeforeUnload = () => {
@@ -255,6 +277,7 @@ export function initReportFormAutosave({ overlay, job, existingReport, buildRepo
 
   overlay.addEventListener('input', onActivity, true);
   overlay.addEventListener('change', onActivity, true);
+  overlay.addEventListener('focusout', onTextareaBlur, true);
   window.addEventListener('beforeunload', onBeforeUnload);
   window.addEventListener('pagehide', onPageHide);
   document.addEventListener('visibilitychange', onVisibility);
@@ -286,6 +309,7 @@ export function initReportFormAutosave({ overlay, job, existingReport, buildRepo
       clearSavedHideTimer();
       overlay.removeEventListener('input', onActivity, true);
       overlay.removeEventListener('change', onActivity, true);
+      overlay.removeEventListener('focusout', onTextareaBlur, true);
       window.removeEventListener('beforeunload', onBeforeUnload);
       window.removeEventListener('pagehide', onPageHide);
       document.removeEventListener('visibilitychange', onVisibility);

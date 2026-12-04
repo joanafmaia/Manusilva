@@ -58,7 +58,7 @@ import { initReportFormAutosave } from './report-form-autosave.js';
 import {
   markOpenReportForm,
   clearOpenReportForm,
-  consumeOpenReportFormIntent,
+  peekOpenReportFormIntent,
 } from './report-form-resume.js';
 import {
   acquireFormScreenWakeLock,
@@ -92,6 +92,23 @@ import { triggerTechDataSync } from './tech-sync.js';
 import { isBatteryService, isMovimentoMaterialClienteService } from './service-constants.js';
 
 let formLoadingOverlayEl = null;
+/** Evita dois overlays / duplo toque no telemóvel. */
+let formOpenInFlight = false;
+
+export function isFormOpenInFlight() {
+  return formOpenInFlight;
+}
+
+function syncBodyScrollLock() {
+  const locked =
+    formOpenInFlight ||
+    Boolean(formLoadingOverlayEl) ||
+    Boolean(document.getElementById('form-loading-overlay')) ||
+    Boolean(document.getElementById('form-overlay'));
+  document.body.style.overflow = locked ? 'hidden' : '';
+  if (locked) document.body.dataset.formOpenInFlight = formOpenInFlight ? '1' : '0';
+  else delete document.body.dataset.formOpenInFlight;
+}
 
 function showFormLoadingOverlay(message = 'A abrir relatório…') {
   hideFormLoadingOverlay();
@@ -103,18 +120,80 @@ function showFormLoadingOverlay(message = 'A abrir relatório…') {
   formLoadingOverlayEl.innerHTML = `<div class="form-loading-overlay__card"><span class="form-loading-overlay__spinner" aria-hidden="true"></span><p>${escapeHtml(message)}</p></div>`;
   document.body.appendChild(formLoadingOverlayEl);
   requestAnimationFrame(() => formLoadingOverlayEl?.classList.add('show'));
-  document.body.style.overflow = 'hidden';
+  syncBodyScrollLock();
 }
 
 function hideFormLoadingOverlay() {
-  if (!formLoadingOverlayEl) return;
+  if (!formLoadingOverlayEl) {
+    syncBodyScrollLock();
+    return;
+  }
   formLoadingOverlayEl.classList.remove('show');
   const el = formLoadingOverlayEl;
   formLoadingOverlayEl = null;
-  setTimeout(() => el.remove(), 200);
-  if (!document.getElementById('form-overlay')) {
-    document.body.style.overflow = '';
+  setTimeout(() => {
+    el.remove();
+    syncBodyScrollLock();
+  }, 200);
+  syncBodyScrollLock();
+}
+
+/**
+ * Ajusta padding do formulário quando o teclado mobile reduz o visualViewport.
+ * @param {HTMLElement} overlay
+ * @returns {() => void}
+ */
+function bindFormKeyboardInsets(overlay) {
+  const vv = window.visualViewport;
+  if (!vv || !overlay) return () => {};
+
+  const update = () => {
+    const inset = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+    overlay.style.setProperty('--keyboard-inset', `${Math.round(inset)}px`);
+  };
+
+  const onFocusIn = (e) => {
+    const t = e.target;
+    if (!(t instanceof HTMLElement)) return;
+    if (!t.matches('input, textarea, select')) return;
+    window.setTimeout(() => {
+      try {
+        t.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      } catch {
+        t.scrollIntoView(true);
+      }
+    }, 140);
+  };
+
+  vv.addEventListener('resize', update);
+  vv.addEventListener('scroll', update);
+  overlay.addEventListener('focusin', onFocusIn);
+  update();
+
+  return () => {
+    vv.removeEventListener('resize', update);
+    vv.removeEventListener('scroll', update);
+    overlay.removeEventListener('focusin', onFocusIn);
+    overlay.style.removeProperty('--keyboard-inset');
+  };
+}
+
+function beginFormOpen() {
+  if (
+    formOpenInFlight ||
+    document.getElementById('form-overlay')?.classList.contains('show') ||
+    document.getElementById('form-loading-overlay')
+  ) {
+    return false;
   }
+  formOpenInFlight = true;
+  syncBodyScrollLock();
+  return true;
+}
+
+function endFormOpen() {
+  formOpenInFlight = false;
+  syncBodyScrollLock();
 }
 
 async function preloadServicoReportContext(servicoId) {
@@ -207,6 +286,7 @@ export async function openJobForm(jobId, options = {}) {
     showToast('Trabalho inválido.', 'error');
     return;
   }
+  if (!beginFormOpen()) return;
 
   showFormLoadingOverlay();
   try {
@@ -238,6 +318,8 @@ export async function openJobForm(jobId, options = {}) {
         if (retry) {
           try {
             await triggerTechDataSync();
+            hideFormLoadingOverlay();
+            endFormOpen();
             return openJobForm(jobId, options);
           } catch (syncErr) {
             captureError(syncErr, { action: 'openJobForm.sync', jobId });
@@ -354,7 +436,8 @@ export async function openJobForm(jobId, options = {}) {
     });
     hideFormLoadingOverlay();
     document.body.appendChild(overlay);
-    document.body.style.overflow = 'hidden';
+    syncBodyScrollLock();
+    overlay.__keyboardCleanup = bindFormKeyboardInsets(overlay);
 
     requestAnimationFrame(() => overlay.classList.add('show'));
     if (viewOnly) overlay.classList.add('form-overlay--readonly');
@@ -387,9 +470,12 @@ export async function openJobForm(jobId, options = {}) {
     hideFormLoadingOverlay();
     captureError(err, { action: 'openJobForm', jobId });
     showToast('Não foi possível abrir este relatório.', 'error', 7000);
-    document.getElementById('form-overlay')?.remove();
-    document.body.style.overflow = '';
+    const stuck = document.getElementById('form-overlay');
+    stuck?.__keyboardCleanup?.();
+    stuck?.remove();
     void releaseFormScreenWakeLock();
+  } finally {
+    endFormOpen();
   }
 }
 
@@ -405,6 +491,7 @@ export async function openServicoReportForm(servicoId, options = {}) {
     showToast('Serviço ou tipo de relatório em falta.', 'error');
     return;
   }
+  if (!beginFormOpen()) return;
 
   showFormLoadingOverlay();
   try {
@@ -572,7 +659,8 @@ export async function openServicoReportForm(servicoId, options = {}) {
     });
     hideFormLoadingOverlay();
     document.body.appendChild(overlay);
-    document.body.style.overflow = 'hidden';
+    syncBodyScrollLock();
+    overlay.__keyboardCleanup = bindFormKeyboardInsets(overlay);
 
     requestAnimationFrame(() => overlay.classList.add('show'));
     if (viewOnly) overlay.classList.add('form-overlay--readonly');
@@ -609,9 +697,12 @@ export async function openServicoReportForm(servicoId, options = {}) {
     hideFormLoadingOverlay();
     captureError(err, { action: 'openServicoReportForm', servicoId, serviceType });
     showToast('Não foi possível abrir este relatório.', 'error', 7000);
-    document.getElementById('form-overlay')?.remove();
-    document.body.style.overflow = '';
+    const stuck = document.getElementById('form-overlay');
+    stuck?.__keyboardCleanup?.();
+    stuck?.remove();
     void releaseFormScreenWakeLock();
+  } finally {
+    endFormOpen();
   }
 }
 
@@ -1657,7 +1748,8 @@ export async function tryResumeOpenReportForm() {
   if (document.getElementById('form-overlay')?.classList.contains('show')) {
     return false;
   }
-  const intent = consumeOpenReportFormIntent();
+  if (formOpenInFlight) return false;
+  const intent = peekOpenReportFormIntent();
   if (!intent) return false;
 
   try {
@@ -1666,7 +1758,7 @@ export async function tryResumeOpenReportForm() {
         editPending: intent.editPending === true,
         resumeAfterLock: true,
       });
-      return true;
+      return Boolean(document.getElementById('form-overlay')?.classList.contains('show'));
     }
     if (intent.kind === 'servico' && intent.servicoId && intent.serviceType) {
       await openServicoReportForm(intent.servicoId, {
@@ -1675,11 +1767,11 @@ export async function tryResumeOpenReportForm() {
         editPending: intent.editPending === true,
         resumeAfterLock: true,
       });
-      return true;
+      return Boolean(document.getElementById('form-overlay')?.classList.contains('show'));
     }
   } catch (err) {
     console.warn('[Form] Reabrir após bloqueio do tablet:', err);
-    clearOpenReportForm();
+    /* Mantém o marcador para nova tentativa (ex.: rede fraca). */
   }
   return false;
 }
@@ -1687,6 +1779,7 @@ export async function tryResumeOpenReportForm() {
 function closeForm(overlay) {
   const servicoReturnId = overlay?.dataset?.servicoReturnId || '';
   overlay?.__offlineCleanup?.();
+  overlay?.__keyboardCleanup?.();
   clearEdicaoState();
   clearOpenReportForm();
   void releaseFormScreenWakeLock();
@@ -1699,8 +1792,11 @@ function closeForm(overlay) {
   if (fotoAntesState.previewUrl?.startsWith('blob:')) URL.revokeObjectURL(fotoAntesState.previewUrl);
   if (fotoDepoisState.previewUrl?.startsWith('blob:')) URL.revokeObjectURL(fotoDepoisState.previewUrl);
   overlay.classList.remove('show');
-  document.body.style.overflow = '';
-  setTimeout(() => overlay.remove(), 300);
+  setTimeout(() => {
+    overlay.remove();
+    syncBodyScrollLock();
+  }, 300);
+  syncBodyScrollLock();
   if (servicoReturnId) {
     setTimeout(() => {
       import('./tech-servico-panel.js')

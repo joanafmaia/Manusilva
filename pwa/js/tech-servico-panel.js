@@ -202,7 +202,10 @@ function openAddReportPicker(servicoId, _overlay) {
   picker.querySelector('#cancel-add-report')?.addEventListener('click', closeModal);
   picker.querySelectorAll('.tech-servico-type-pick').forEach((btn) => {
     btn.addEventListener('click', async () => {
+      if (btn.getAttribute('aria-busy') === 'true') return;
       const serviceType = btn.dataset.serviceType;
+      btn.setAttribute('aria-busy', 'true');
+      btn.disabled = true;
       closeModal();
       closeModal();
       try {
@@ -210,6 +213,9 @@ function openAddReportPicker(servicoId, _overlay) {
       } catch (err) {
         console.error('[Tech] Novo relatório:', err);
         showToast('Não foi possível abrir o formulário.', 'error');
+      } finally {
+        btn.removeAttribute('aria-busy');
+        btn.disabled = false;
       }
     });
   });
@@ -294,6 +300,7 @@ export async function openTechServicoDetail(servicoId) {
 
   overlay.querySelectorAll('.tech-servico-report-open').forEach((btn) => {
     btn.addEventListener('click', async () => {
+      if (btn.getAttribute('aria-busy') === 'true') return;
       const action = btn.dataset.action;
       const report = reports.find((r) => String(r.id) === String(btn.dataset.reportId || ''));
       const opts = {
@@ -302,12 +309,17 @@ export async function openTechServicoDetail(servicoId) {
         viewOnly: action === 'view',
         editPending: report?.status === 'pending_review',
       };
+      btn.setAttribute('aria-busy', 'true');
+      btn.disabled = true;
       closeModal();
       try {
         await openServicoReportFormLazy(btn.dataset.servicoId, opts);
       } catch (err) {
         console.error('[Tech] Abrir relatório do serviço:', err);
         showToast('Não foi possível abrir o relatório.', 'error');
+      } finally {
+        btn.removeAttribute('aria-busy');
+        btn.disabled = false;
       }
     });
   });

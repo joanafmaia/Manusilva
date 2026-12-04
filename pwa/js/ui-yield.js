@@ -4,7 +4,10 @@
 
 export function isReportFormOpen() {
   if (typeof document === 'undefined') return false;
-  return Boolean(document.getElementById('form-overlay')?.classList.contains('show'));
+  if (document.getElementById('form-overlay')?.classList.contains('show')) return true;
+  if (document.getElementById('form-loading-overlay')) return true;
+  if (document.body?.dataset?.formOpenInFlight === '1') return true;
+  return false;
 }
 
 export function yieldToPaint() {

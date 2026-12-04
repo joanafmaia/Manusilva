@@ -15,6 +15,8 @@ function shouldDeferFreshNavigation() {
     if (typeof document !== 'undefined') {
       const overlay = document.getElementById('form-overlay');
       if (overlay?.classList.contains('show')) return true;
+      if (document.getElementById('form-loading-overlay')) return true;
+      if (document.body?.dataset?.formOpenInFlight === '1') return true;
     }
   } catch {
     /* ignore */
@@ -215,7 +217,15 @@ function bindBfcacheGuard() {
   window.addEventListener('pageshow', (event) => {
     if (!event.persisted) return;
     /* Bloqueio do tablet restaura a página do bfcache — um reload aqui fecha o formulário. */
-    if (shouldDeferFreshNavigation()) return;
+    if (shouldDeferFreshNavigation()) {
+      const formOpen = document.getElementById('form-overlay')?.classList.contains('show');
+      if (!formOpen && hasOpenReportFormIntent()) {
+        void import('./forms.js')
+          .then((m) => m.tryResumeOpenReportForm?.())
+          .catch(() => {});
+      }
+      return;
+    }
     if (isBrowserOffline()) return;
     try {
       if (sessionStorage.getItem('manusilva_bfcache_bust')) return;

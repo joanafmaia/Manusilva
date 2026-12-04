@@ -163,13 +163,24 @@ export function clearStuckUiOverlays() {
     const el = document.getElementById(id);
     if (!el) return;
     if (!el.classList.contains('show')) {
+      el.__keyboardCleanup?.();
       el.remove();
       return;
     }
     // Overlay «show» mas sem conteúdo útil / opacidade 0 — ainda pode bloquear
     const style = window.getComputedStyle(el);
     if (style.opacity === '0' || style.visibility === 'hidden') {
+      el.__keyboardCleanup?.();
       el.remove();
     }
   });
+
+  const stillLocked =
+    Boolean(document.getElementById('form-overlay')) ||
+    Boolean(document.getElementById('form-loading-overlay')) ||
+    document.body?.dataset?.formOpenInFlight === '1';
+  if (!stillLocked) {
+    document.body.style.overflow = '';
+    delete document.body.dataset.formOpenInFlight;
+  }
 }

@@ -9397,3 +9397,115 @@ body.folha-obra-open {
 .warehouse-home__header {
   margin-bottom: 0.75rem;
 }
+
+/* ─── Telemóvel — formulário estável + toque (≥44px) ─── */
+body.tech-dashboard-page .tech-logout-btn,
+body.tech-dashboard-page .tech-refresh-btn {
+  min-width: 44px;
+  min-height: 44px;
+}
+body.tech-dashboard-page .tech-calendar-nav__period button,
+body.tech-dashboard-page .tech-go-today-btn,
+body.tech-dashboard-page .tech-calendar-compact-btn {
+  min-width: 44px;
+  min-height: 44px;
+  width: auto;
+  height: auto;
+}
+body.tech-dashboard-page .form-overlay #close-form {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0.75rem 1rem;
+}
+body.tech-dashboard-page .form-overlay .checklist-item .toggle-switch {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+}
+body.tech-dashboard-page .form-overlay .checklist-input:checked + .toggle-switch::after {
+  width: 8px;
+  height: 14px;
+  margin-left: -4px;
+  margin-top: -8px;
+  border-width: 0 3px 3px 0;
+}
+body.tech-dashboard-page .form-overlay .form-input,
+body.tech-dashboard-page .form-overlay .form-textarea,
+body.tech-dashboard-page .form-overlay .form-select,
+body.tech-dashboard-page .form-overlay select.form-input,
+body.tech-dashboard-page .form-overlay textarea.form-input {
+  font-size: 16px;
+}
+body.tech-dashboard-page .form-overlay .corretiva-table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+body.tech-dashboard-page .form-overlay {
+  --keyboard-inset: 0px;
+}
+body.tech-dashboard-page .form-overlay .form-panel-footer,
+body.tech-dashboard-page .form-overlay .form-panel-footer--sticky {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px), var(--keyboard-inset, 0px));
+}
+body.tech-dashboard-page .form-overlay .form-panel-body {
+  padding-bottom: max(
+    1.25rem,
+    calc(5.5rem + env(safe-area-inset-bottom, 0px) + var(--keyboard-inset, 0px))
+  );
+}
+
+@media (max-width: 767px) {
+  body.tech-dashboard-page .form-overlay {
+    padding: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  body.tech-dashboard-page .form-overlay .form-workspace,
+  body.tech-dashboard-page .form-overlay .form-panel--premium {
+    max-width: none;
+    width: 100%;
+    margin: 0;
+    border-radius: 0;
+    border: none;
+    box-shadow: none;
+    max-height: 100dvh;
+    height: 100dvh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  body.tech-dashboard-page .form-overlay .form-panel-body {
+    overflow-y: auto;
+    flex: 1;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+  body.tech-dashboard-page .form-overlay .form-panel-footer--sticky,
+  body.tech-dashboard-page .form-overlay .form-panel-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 6;
+    flex-shrink: 0;
+  }
+}
+
+@media (max-width: 479px) {
+  body.tech-dashboard-page .form-overlay .corretiva-machine-grid {
+    grid-template-columns: 1fr;
+  }
+  body.tech-dashboard-page .form-overlay .dl50-matrix-dual-grid {
+    grid-template-columns: 1fr;
+  }
+  body.tech-dashboard-page .form-overlay .matrix-segmented {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  body.tech-dashboard-page .form-overlay .empilhadores-verify-table.checklist-inspection-table--matrix thead th:last-child,
+  body.tech-dashboard-page .form-overlay .checklist-inspection-table--matrix thead th:last-child {
+    min-width: 0;
+    width: auto;
+  }
+  body.tech-dashboard-page .form-overlay .folha-datas-intervencao-grid {
+    grid-template-columns: 1fr;
+  }
+}
