@@ -158,16 +158,51 @@ function pickInProgressDraftForType(servicoId, serviceType) {
   return [...drafts].sort((a, b) => score(b) - score(a))[0] || null;
 }
 
+/**
+ * Pode haver vários rascunhos do mesmo tipo (guardar / voltar / abrir outro).
+ * Se já existir um em curso, pergunta: continuar ou criar novo.
+ */
 async function openOrCreateServicoReport(servicoId, serviceType) {
+  const inProgressList = getReportsByServicoAndType(servicoId, serviceType).filter(
+    (r) => r.status === 'draft' && !isServicoReportTechnicianComplete(r),
+  );
   const inProgress = pickInProgressDraftForType(servicoId, serviceType);
-  if (inProgress?.id) {
-    showToast('A continuar o relatório em curso (não cria duplicado).', 'info', 4500);
-    await openServicoReportFormLazy(servicoId, {
-      serviceType,
-      reportId: inProgress.id,
+
+  if (inProgress?.id && inProgressList.length > 0) {
+    const typeLabel = getServiceType(serviceType)?.label || serviceType;
+    const n = inProgressList.length;
+    const choice = await new Promise((resolve) => {
+      const overlay = openModal(
+        typeLabel,
+        `<p class="text-muted" style="margin:0 0 0.75rem">
+          Já tem <strong>${n}</strong> relatório${n === 1 ? '' : 's'} deste tipo em curso (guardado).
+          Pode continuar um existente ou criar outro — depois volta à lista da visita.
+        </p>`,
+        `
+          <button type="button" class="btn-ghost" data-choice="cancel">Cancelar</button>
+          <button type="button" class="btn-secondary" data-choice="continue">Continuar existente</button>
+          <button type="button" class="btn-primary" data-choice="create">Criar outro novo</button>
+        `,
+      );
+      overlay.querySelectorAll('[data-choice]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const value = btn.getAttribute('data-choice') || 'cancel';
+          closeModal();
+          resolve(value);
+        });
+      });
     });
-    return;
+
+    if (choice === 'cancel') return;
+    if (choice === 'continue') {
+      await openServicoReportFormLazy(servicoId, {
+        serviceType,
+        reportId: inProgress.id,
+      });
+      return;
+    }
   }
+
   await openServicoReportFormLazy(servicoId, { serviceType, createNew: true });
 }
 
@@ -180,9 +215,11 @@ function openAddReportPicker(servicoId, _overlay) {
 
   const options = available
     .map((t) => {
-      const inProgress = pickInProgressDraftForType(servicoId, t.id);
-      const hint = inProgress
-        ? '<span class="tech-servico-type-pick__hint">Em curso — continuar</span>'
+      const inProgressCount = getReportsByServicoAndType(servicoId, t.id).filter(
+        (r) => r.status === 'draft' && !isServicoReportTechnicianComplete(r),
+      ).length;
+      const hint = inProgressCount
+        ? `<span class="tech-servico-type-pick__hint">${inProgressCount} em curso</span>`
         : '';
       return `<button type="button" class="tech-servico-type-pick" data-service-type="${escapeHtml(t.id)}">
           ${msIconHtml(t.icon, 'tech-servico-type-pick__icon')}
@@ -194,7 +231,7 @@ function openAddReportPicker(servicoId, _overlay) {
 
   const picker = openModal(
     'Adicionar relatório',
-    `<p class="text-muted tech-servico-type-pick-intro">Escolha o tipo. Se já houver um em curso, a app continua esse em vez de criar outro vazio.</p>
+    `<p class="text-muted tech-servico-type-pick-intro">Pode ter vários relatórios em paralelo: guarde um, abra outro e volte depois. Quando estiver tudo certo, use «Concluir» em cada um.</p>
      <div class="tech-servico-type-pick-list" role="listbox" aria-label="Tipos de relatório">${options}</div>`,
     '<button type="button" class="btn-ghost" id="cancel-add-report">Cancelar</button>',
   );
